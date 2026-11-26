@@ -30,6 +30,6 @@ jobs:
         run: |
           git config --global user.name 'infomichelerosati'
           git config --global user.email 'info.michele.rosati@gmail.com'
-          git add eventi/ sitemap.xml
+          git add eventi/ sitemap.xml index.html eventi-style.css
           # Commit only if there are changes (e.g. new, modified, or deleted HTML files)
           git diff --quiet && git diff --staged --quiet || (git commit -m "Auto-update: Sincronizzate le pagine SEO statiche a seguito di modifiche al CSV" && git push)

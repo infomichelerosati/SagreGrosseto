@@ -1,9 +1,13 @@
 # -*- coding: utf-8 -*-
 import csv
+import glob
+import html as html_lib
+import json
 import os
 import re
-import glob
 from datetime import datetime
+from urllib.parse import quote_plus
+
 
 def slugify(text):
     text = text.lower()
@@ -16,6 +20,22 @@ def slugify(text):
     text = re.sub(r'[^a-z0-9\s-]', '', text)
     text = re.sub(r'[\s-]+', '-', text)
     return text.strip('-')
+
+
+def get_maremma_area(comune_text):
+    c_low = (comune_text or "").lower()
+    if any(k in c_low for k in ["orbetello", "argentario", "capalbio", "castiglione della pescaia", "follonica", "scarlino", "magliano", "giglio"]):
+        return "Costa d'Argento & Litorale Maremmano"
+    if any(k in c_low for k in ["arcidosso", "castel del piano", "santa fiora", "seggiano", "castell'azzara", "cinigiano", "roccalbegna", "semproniano"]):
+        return "Monte Amiata"
+    if any(k in c_low for k in ["pitigliano", "sorano", "manciano"]):
+        return "Area del Tufo & Colline dell'Albegna"
+    if any(k in c_low for k in ["massa marittima", "gavorrano", "monterotondo", "montieri", "roccastrada", "civitella"]):
+        return "Colline Metallifere & Alta Maremma"
+    if "suvereto" in c_low:
+        return "Val di Cornia (Confine Alta Maremma)"
+    return "Maremma Grossetana"
+
 
 file_path = 'sagre.csv'
 out_dir = 'eventi'
@@ -33,18 +53,77 @@ with open(file_path, 'r', encoding='utf-8') as f:
     reader = csv.DictReader(f)
     events = list(reader)
 
-sitemap_urls = []
-sitemap_urls.append(f"""  <url>
-    <loc>{site_url}/</loc>
-    <changefreq>daily</changefreq>
-    <priority>1.0</priority>
-  </url>""")
+today_dt = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+today_iso = today_dt.strftime("%Y-%m-%d")
+today_compact = today_dt.strftime("%Y%m%d")
 
-# Pre-compute slugs for all events
+upcoming_for_ssr = []
+active_now_count = 0
+top_rating_val = -1.0
+top_rating_name = "-"
+comuni_counts = {}
+
+# Pre-compute slugs, parsed dates, status and aggregate stats
 for ev in events:
     name = ev.get("Nome Evento", "")
     comune = ev.get("Comune / Frazione", "")
     ev['slug'] = slugify(f"{name} {comune}")
+
+    start_str = ev.get("Data Inizio", "").strip()
+    end_str = ev.get("Data Fine", "").strip()
+    start_dt = None
+    end_dt = None
+    try:
+        if start_str:
+            start_dt = datetime.strptime(start_str, "%d/%m/%Y")
+        if end_str:
+            end_dt = datetime.strptime(end_str, "%d/%m/%Y")
+    except ValueError:
+        start_dt = None
+        end_dt = None
+
+    ev['_start_dt'] = start_dt
+    ev['_end_dt'] = end_dt
+
+    if start_dt and end_dt:
+        if start_dt <= today_dt <= end_dt:
+            ev['_status'] = 'active'
+            active_now_count += 1
+            upcoming_for_ssr.append(ev)
+        elif end_dt >= today_dt:
+            ev['_status'] = 'upcoming'
+            upcoming_for_ssr.append(ev)
+        else:
+            ev['_status'] = 'past'
+    else:
+        ev['_status'] = 'upcoming'
+        upcoming_for_ssr.append(ev)
+
+    # Top Rating calculation
+    r_str = ev.get("Valutazione", "")
+    r_match = re.search(r'\((\d+(?:\.\d+)?)\)', r_str) or re.search(r'(\d+(?:\.\d+)?)', r_str)
+    if r_match:
+        r_val = float(r_match.group(1))
+        if r_val > top_rating_val:
+            top_rating_val = r_val
+            top_rating_name = name or "-"
+
+    # Top Comune calculation
+    c_pure = comune.split('(')[0].strip()
+    if c_pure:
+        comuni_counts[c_pure] = comuni_counts.get(c_pure, 0) + 1
+
+top_comune_name = max(comuni_counts, key=comuni_counts.get) if comuni_counts else "-"
+
+if not upcoming_for_ssr:
+    upcoming_for_ssr = list(events)
+
+sitemap_urls = [f"""  <url>
+    <loc>{site_url}/</loc>
+    <lastmod>{today_iso}</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+  </url>"""]
 
 html_template = """<!DOCTYPE html>
 <html lang="it">
@@ -52,274 +131,387 @@ html_template = """<!DOCTYPE html>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{title}</title>
+    <meta name="description" content="{description}">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="{url}">
     <link rel="icon" href="/favicon.ico" sizes="48x48">
     <link rel="icon" href="/icons/favicon-48x48.png" type="image/png" sizes="48x48">
     <link rel="icon" href="/icons/icon-192x192.png" type="image/png" sizes="192x192">
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-    <meta name="description" content="{description}">
-    <link rel="canonical" href="{url}">
+    <meta property="og:site_name" content="Sagre Grosseto e Maremma">
     <meta property="og:title" content="{title}">
     <meta property="og:description" content="{description}">
     <meta property="og:url" content="{url}">
     <meta property="og:type" content="article">
     <meta property="og:image" content="https://sagre.spiritoindomito.it/icons/icon-512x512.png">
     <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="{title}">
+    <meta name="twitter:description" content="{description}">
     <meta name="twitter:image" content="https://sagre.spiritoindomito.it/icons/icon-512x512.png">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,400&display=swap" rel="stylesheet">
-    <style>
-        body {{ font-family: 'Plus Jakarta Sans', sans-serif; }}
-        h1, h2, h3 {{ font-family: 'Playfair Display', serif; }}
-        @keyframes comicPopPulse {{
-            0%, 100% {{
-                transform: scale(1) rotate(-3deg);
-                box-shadow: 0 4px 10px rgba(234, 88, 12, 0.45);
-            }}
-            50% {{
-                transform: scale(1.08) rotate(-1deg);
-                box-shadow: 0 6px 16px rgba(220, 38, 38, 0.65);
-            }}
-        }}
-        @keyframes comicSparkle {{
-            0%, 100% {{ transform: scale(1) rotate(0deg); opacity: 0.9; }}
-            50% {{ transform: scale(1.25) rotate(15deg); opacity: 1; }}
-        }}
-        .animate-comic-bubble {{
-            animation: comicPopPulse 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-        }}
-        .animate-comic-sparkle {{
-            animation: comicSparkle 1.6s ease-in-out infinite;
-            display: inline-block;
-        }}
-    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link rel="stylesheet" href="/eventi-style.css">
     <script type="application/ld+json">
-    {json_ld}
+{json_ld}
     </script>
 </head>
-<body class="bg-[#fdf8f5] text-slate-800 min-h-screen flex flex-col">
-    <header class="bg-gradient-to-r from-[#283618] to-[#4c1a06] text-white py-6 shadow-lg">
-        <div class="max-w-4xl mx-auto px-4 text-center">
-            <nav class="text-xs text-[#f5d9ca] mb-2 flex items-center justify-center gap-1.5" aria-label="Breadcrumb">
-                <a href="https://sagre.spiritoindomito.it/" class="hover:underline">Home</a>
+<body>
+    <header class="site-header">
+        <div class="header-inner">
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="https://sagre.spiritoindomito.it/">Home</a>
                 <span>&gt;</span>
-                <a href="https://sagre.spiritoindomito.it/" class="hover:underline">Sagre Grosseto</a>
+                <a href="https://sagre.spiritoindomito.it/">Sagre Grosseto</a>
                 <span>&gt;</span>
-                <span class="text-white font-medium">{name}</span>
+                <span class="breadcrumb-current">{name_esc}</span>
             </nav>
-            {new_badge_header}
-            <h1 class="text-3xl md:text-4xl font-bold mt-2">{name}</h1>
-            <p class="mt-2 text-[#fbeee6] text-lg">{location}</p>
+            <div class="header-badges">
+                {status_badge_html}
+                {new_badge_header}
+            </div>
+            <h1>{name_esc}</h1>
+            <p class="header-subtitle">{location_esc} • {area_esc}</p>
         </div>
     </header>
-    <main class="flex-grow max-w-4xl mx-auto px-4 py-8 md:py-12 w-full">
-        <div class="bg-white rounded-3xl shadow-xl border border-slate-100 p-6 md:p-12">
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-8 mb-8">
-                <div class="bg-slate-50 p-5 md:p-6 rounded-2xl border border-slate-100">
-                    <p class="text-xs text-slate-400 uppercase font-bold tracking-wider mb-1">Date dell'evento</p>
-                    <p class="text-lg md:text-xl font-bold text-slate-700">{start_date} - {end_date}</p>
-                    <p class="text-sm text-slate-500 mt-2">Giorni effettivi: {giorni}</p>
+    <main class="page-main">
+        <article class="event-card">
+            <div class="info-grid">
+                <div class="info-box">
+                    <p class="info-label">Date dell'evento</p>
+                    <p class="info-value">{date_range_esc}</p>
+                    <p class="info-sub">Giorni effettivi: {giorni_esc}</p>
                 </div>
-                <div class="bg-slate-50 p-5 md:p-6 rounded-2xl border border-slate-100">
-                    <p class="text-xs text-slate-400 uppercase font-bold tracking-wider mb-1">Luogo Esatto</p>
-                    <p class="text-base md:text-lg font-bold text-slate-700">{exact_location}</p>
-                    <p class="text-sm text-slate-500 mt-2">Valutazione: {rating}</p>
+                <div class="info-box">
+                    <p class="info-label">Luogo Esatto</p>
+                    <p class="info-value">{exact_location_esc}</p>
+                    <p class="info-sub">Valutazione: {rating_esc}</p>
                 </div>
             </div>
-            
-            <h2 class="text-xl md:text-2xl font-bold text-slate-800 mb-4 border-b border-slate-100 pb-2">Dettagli dell'Evento e Programma</h2>
-            <div class="prose max-w-none text-slate-700 leading-relaxed text-base md:text-lg">
-                {rich_program}
-            </div>
+
+            {lead_section_html}
+
+            {program_section_html}
+
+            <section class="extra-section" aria-labelledby="map-heading">
+                <h2 id="map-heading" class="section-heading">
+                    <i class="fa-solid fa-location-dot"></i>
+                    <span>Come Arrivare e Mappa</span>
+                </h2>
+                <div class="map-box">
+                    <div>
+                        <p class="map-box-address">{exact_location_esc}</p>
+                        <p class="map-box-meta">{location_esc} — {area_esc}, Provincia di Grosseto (Toscana)</p>
+                    </div>
+                    <a href="https://www.google.com/maps/search/?api=1&query={maps_query}" target="_blank" rel="noopener" class="map-btn">
+                        <i class="fa-solid fa-diamond-turn-right"></i>
+                        <span>Apri su Google Maps</span>
+                    </a>
+                </div>
+            </section>
+
+            <section class="extra-section" aria-labelledby="practical-heading">
+                <h2 id="practical-heading" class="section-heading">
+                    <i class="fa-solid fa-circle-info"></i>
+                    <span>Informazioni Pratiche</span>
+                </h2>
+                <div class="practical-grid">
+                    <div class="practical-item">
+                        <strong>Accesso e Biglietti</strong>
+                        Ingresso libero e gratuito per il pubblico nell'area della manifestazione.
+                    </div>
+                    <div class="practical-item">
+                        <strong>Periodo e Orari</strong>
+                        {date_range_esc} — {giorni_esc}.
+                    </div>
+                    <div class="practical-item">
+                        <strong>Gradimento</strong>
+                        {rating_esc} • Zona: {area_esc}.
+                    </div>
+                    <div class="practical-item">
+                        <strong>Avviso ai Visitatori</strong>
+                        In caso di maltempo o variazioni logistiche, verifica sempre gli aggiornamenti della Pro Loco di {main_comune_esc}.
+                    </div>
+                </div>
+            </section>
 
             <!-- Box Altre Sagre Correlate (Mesh Linking SEO) -->
             {related_section}
 
-            <div class="mt-10 text-center">
-                <a href="https://sagre.spiritoindomito.it/" class="inline-block bg-[#d96b27] hover:bg-[#b24f1c] text-white font-bold py-3 px-8 rounded-xl transition-all shadow-md hover:shadow-lg">
+            <div class="back-btn-wrap">
+                <a href="https://sagre.spiritoindomito.it/" class="back-btn">
                     ← Torna al calendario completo di tutte le sagre
                 </a>
             </div>
-        </div>
+        </article>
     </main>
-    <footer class="bg-slate-900 text-slate-400 py-8 text-center text-sm space-y-2">
-        <p>&copy; 2026 Sagre Grosseto. Portale gratuito per la valorizzazione del territorio e delle sagre maremmane.</p>
-        <p class="text-xs text-slate-500">🔒 Privacy 100%: Nessun tracciamento, nessun dato personale raccolto, nessun cookie di profilazione.</p>
+    <footer class="site-footer">
+        <p>&copy; 2026 Sagre Grosseto e Maremma. Portale gratuito per la valorizzazione del territorio e delle sagre maremmane.</p>
+        <p class="footer-privacy">🔒 Privacy 100%: Nessun tracciamento, nessun dato personale raccolto, nessun cookie di profilazione.</p>
+        <p class="footer-links">
+            <a href="https://sagre.spiritoindomito.it/">Calendario Completo</a> •
+            <a href="https://spiritoindomito.it/" rel="noopener">Spirito Indomito</a>
+        </p>
     </footer>
 </body>
 </html>
 """
 
 for idx, ev in enumerate(events):
-    name = ev.get("Nome Evento", "")
-    comune = ev.get("Comune / Frazione", "")
-    start_date = ev.get("Data Inizio", "")
-    end_date = ev.get("Data Fine", "")
-    desc = ev.get("Descrizione dell'Evento", "")
-    exact_loc = ev.get("Luogo Esatto", "")
-    giorni = ev.get("Giorni Effettivi", "")
-    rating = ev.get("Valutazione", "")
-    prog = ev.get("Programma Dettagliato", "")
+    name = ev.get("Nome Evento", "").strip()
+    comune = ev.get("Comune / Frazione", "").strip()
+    start_date = ev.get("Data Inizio", "").strip()
+    end_date = ev.get("Data Fine", "").strip()
+    desc = ev.get("Descrizione dell'Evento", "").strip()
+    exact_loc = ev.get("Luogo Esatto", "").strip()
+    giorni = ev.get("Giorni Effettivi", "").strip()
+    rating = ev.get("Valutazione", "").strip()
+    prog = ev.get("Programma Dettagliato", "").strip()
     slug = ev.get("slug", "")
+    status = ev.get("_status", "upcoming")
 
     if not slug:
         continue
 
-    # Cleanup dates for JSON-LD (from DD/MM/YYYY to YYYY-MM-DD)
     iso_start = ""
     iso_end = ""
     try:
-        if start_date: iso_start = "-".join(start_date.split("/")[::-1])
-        if end_date: iso_end = "-".join(end_date.split("/")[::-1])
-    except:
+        if start_date:
+            iso_start = "-".join(start_date.split("/")[::-1])
+        if end_date:
+            iso_end = "-".join(end_date.split("/")[::-1])
+    except Exception:
         pass
 
     file_name = f"{slug}.html"
     page_url = f"{site_url}/eventi/{file_name}"
-    
-    # Metadata
+    main_comune = comune.split('(')[0].strip() or "Grosseto"
+    area_label = get_maremma_area(comune)
     year_str = start_date.split('/')[-1] if start_date else '2026'
-    page_title = f"{name} a {comune} {year_str} | Date, Programma e Info - Sagre Grosseto"
-    clean_desc = f"Tutte le informazioni su {name} a {comune} ({start_date} - {end_date}): date, programma, stand gastronomici tipici e indicazioni stradali in provincia di Grosseto.".replace('"', '&quot;')
-    
-    rich_program = prog if prog else f"<p>{desc}</p>"
+    date_range = start_date if start_date == end_date else f"{start_date} - {end_date}"
 
-    # Find 3-4 related events (same main comune first, then others)
-    main_comune = comune.split('(')[0].strip()
+    page_title = html_lib.escape(f"{name} a {comune} {year_str} | Date, Programma e Info - Sagre Grosseto")
+    clean_desc = html_lib.escape(
+        f"Tutte le informazioni su {name} a {comune} ({date_range}): date, orari, programma, stand gastronomici tipici e indicazioni stradali in provincia di Grosseto.",
+        quote=True
+    )
+
+    if status == 'active':
+        status_badge_html = '<span class="status-badge status-active"><i class="fa-solid fa-circle-dot"></i> In corso ora</span>'
+    elif status == 'upcoming':
+        status_badge_html = '<span class="status-badge status-upcoming"><i class="fa-regular fa-calendar-check"></i> In programma</span>'
+    else:
+        status_badge_html = f'<span class="status-badge status-past"><i class="fa-solid fa-clock-rotate-left"></i> Edizione {html_lib.escape(year_str)} conclusa</span>'
+
+    lead_section_html = f"""<div class="event-lead"><p>{html_lib.escape(desc)}</p></div>""" if desc else ""
+
+    if prog and prog != desc:
+        program_section_html = f"""
+            <h2 class="section-heading">
+                <i class="fa-solid fa-utensils"></i>
+                <span>Dettagli dell'Evento e Programma</span>
+            </h2>
+            <div class="prose">
+                {prog}
+            </div>"""
+    elif not desc:
+        program_section_html = f"""
+            <h2 class="section-heading">
+                <i class="fa-solid fa-utensils"></i>
+                <span>Dettagli dell'Evento</span>
+            </h2>
+            <div class="prose">
+                <p>Appuntamento tradizionale a {html_lib.escape(comune)} ({html_lib.escape(date_range)}).</p>
+            </div>"""
+    else:
+        program_section_html = ""
+
+    # Find up to 4 related events prioritizing active/upcoming events first
     related = []
-    # 1. Same municipality
+    seen_slugs = {slug}
+
+    # 1. Same municipality AND active/upcoming
     for other in events:
-        if other['slug'] != slug and other['slug'] not in [r['slug'] for r in related]:
+        o_slug = other['slug']
+        if o_slug not in seen_slugs and other.get('_status') in ('active', 'upcoming'):
             if other.get("Comune / Frazione", "").startswith(main_comune):
                 related.append(other)
+                seen_slugs.add(o_slug)
                 if len(related) >= 4:
                     break
-    # 2. Fill with other events if fewer than 4
+
+    # 2. Other active/upcoming events around index
     if len(related) < 4:
-        for offset in [1, -1, 2, -2, 3, -3, 4, 5]:
-            other_idx = (idx + offset) % len(events)
-            other = events[other_idx]
-            if other['slug'] != slug and other['slug'] not in [r['slug'] for r in related]:
+        total_n = len(events)
+        for step in range(1, total_n):
+            for sign in (1, -1):
+                other = events[(idx + sign * step) % total_n]
+                o_slug = other['slug']
+                if o_slug not in seen_slugs and other.get('_status') in ('active', 'upcoming'):
+                    related.append(other)
+                    seen_slugs.add(o_slug)
+                    if len(related) >= 4:
+                        break
+            if len(related) >= 4:
+                break
+
+    # 3. Fallback: same municipality (past)
+    if len(related) < 4:
+        for other in events:
+            o_slug = other['slug']
+            if o_slug not in seen_slugs and other.get("Comune / Frazione", "").startswith(main_comune):
                 related.append(other)
+                seen_slugs.add(o_slug)
+                if len(related) >= 4:
+                    break
+
+    # 4. Fallback: any other event
+    if len(related) < 4:
+        for step in range(1, len(events)):
+            other = events[(idx + step) % len(events)]
+            o_slug = other['slug']
+            if o_slug not in seen_slugs:
+                related.append(other)
+                seen_slugs.add(o_slug)
                 if len(related) >= 4:
                     break
 
     related_cards_html = ""
     for r in related[:4]:
-        r_name = r.get("Nome Evento", "")
-        r_comune = r.get("Comune / Frazione", "")
-        r_dates = f"{r.get('Data Inizio', '')} - {r.get('Data Fine', '')}"
+        r_name = html_lib.escape(r.get("Nome Evento", ""))
+        r_comune = html_lib.escape(r.get("Comune / Frazione", ""))
+        r_dates = html_lib.escape(f"{r.get('Data Inizio', '')} - {r.get('Data Fine', '')}")
         r_slug = r.get("slug", "")
         related_cards_html += f"""
-                <a href="{r_slug}.html" class="p-3.5 rounded-xl border border-slate-200/80 hover:border-maremma-400 hover:bg-maremma-50/40 transition-all flex flex-col justify-between group shadow-2xs">
+                <a href="{r_slug}.html" class="related-card">
                     <div>
-                        <h4 class="font-bold text-slate-800 text-sm group-hover:text-maremma-700 transition-colors">{r_name}</h4>
-                        <p class="text-xs text-slate-500 mt-1 flex items-center gap-1"><i class="fa-solid fa-location-dot text-rose-400"></i> {r_comune}</p>
+                        <h3 class="related-title">{r_name}</h3>
+                        <p class="related-loc"><i class="fa-solid fa-location-dot"></i> {r_comune}</p>
                     </div>
-                    <p class="text-[11px] text-slate-400 font-semibold mt-2 pt-2 border-t border-slate-100 flex items-center justify-between">
-                        <span><i class="fa-regular fa-calendar mr-1"></i>{r_dates}</span>
-                        <span class="text-maremma-600 font-bold group-hover:translate-x-0.5 transition-transform">Dettagli →</span>
+                    <p class="related-meta">
+                        <span><i class="fa-regular fa-calendar"></i> {r_dates}</span>
+                        <span class="related-cta">Dettagli →</span>
                     </p>
                 </a>"""
 
     related_section_html = f"""
-            <div class="mt-10 pt-8 border-t border-slate-100">
-                <h3 class="text-lg md:text-xl font-bold font-serif text-slate-800 mb-3 flex items-center gap-2">
-                    <i class="fa-solid fa-utensils text-[#d96b27]"></i>
+            <section class="extra-section" aria-labelledby="related-heading">
+                <h2 id="related-heading" class="section-heading">
+                    <i class="fa-solid fa-compass"></i>
                     <span>Altre Sagre ed Eventi Consigliati in Maremma</span>
-                </h3>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                </h2>
+                <div class="related-grid">
                     {related_cards_html}
                 </div>
-            </div>"""
+            </section>"""
 
-    json_ld = f"""{{
-      "@context": "https://schema.org",
-      "@graph": [
-        {{
-          "@type": "BreadcrumbList",
-          "itemListElement": [
-            {{
-              "@type": "ListItem",
-              "position": 1,
-              "name": "Sagre Grosseto",
-              "item": "{site_url}/"
-            }},
-            {{
-              "@type": "ListItem",
-              "position": 2,
-              "name": "{name}",
-              "item": "{page_url}"
-            }}
-          ]
-        }},
-        {{
-          "@type": "Event",
-          "name": "{name}",
-          "description": "{desc.replace('"', '&quot;')}",
-          "startDate": "{iso_start}",
-          "endDate": "{iso_end}",
-          "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
-          "eventStatus": "https://schema.org/EventScheduled",
-          "location": {{
-            "@type": "Place",
-            "name": "{exact_loc.replace('"', '&quot;') if exact_loc else comune.replace('"', '&quot;')}",
-            "address": {{
-              "@type": "PostalAddress",
-              "addressLocality": "{comune.replace('"', '&quot;')}",
-              "addressRegion": "Toscana",
-              "addressCountry": "IT"
-            }}
-          }},
-          "image": [
-            "{site_url}/Logo.png"
-          ],
-          "organizer": {{
-            "@type": "Organization",
-            "name": "Comitato Festeggiamenti {comune.replace('"', '&quot;')}",
-            "url": "{site_url}/"
-          }},
-          "offers": {{
-            "@type": "Offer",
-            "price": "0",
-            "priceCurrency": "EUR",
-            "availability": "https://schema.org/InStock",
-            "url": "{page_url}",
-            "validFrom": "{iso_start}"
-          }},
-          "performer": {{
-            "@type": "PerformingGroup",
-            "name": "Comitato e Artisti Locali {comune.replace('"', '&quot;')}"
-          }}
-        }}
-      ]
-    }}"""
+    offer_obj = {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "EUR",
+        "url": page_url
+    }
+    if status in ('active', 'upcoming'):
+        offer_obj["availability"] = "https://schema.org/InStock"
+        if iso_start:
+            offer_obj["validFrom"] = iso_start
+
+    json_ld_obj = {
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    {
+                        "@type": "ListItem",
+                        "position": 1,
+                        "name": "Sagre Grosseto",
+                        "item": f"{site_url}/"
+                    },
+                    {
+                        "@type": "ListItem",
+                        "position": 2,
+                        "name": name,
+                        "item": page_url
+                    }
+                ]
+            },
+            {
+                "@type": "Event",
+                "name": name,
+                "description": desc or f"{name} a {comune}",
+                "url": page_url,
+                "isAccessibleForFree": True,
+                "startDate": iso_start,
+                "endDate": iso_end,
+                "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+                "eventStatus": "https://schema.org/EventScheduled",
+                "location": {
+                    "@type": "Place",
+                    "name": exact_loc if exact_loc else comune,
+                    "address": {
+                        "@type": "PostalAddress",
+                        "addressLocality": comune,
+                        "addressRegion": "Toscana",
+                        "addressCountry": "IT"
+                    }
+                },
+                "image": [
+                    f"{site_url}/Logo.png"
+                ],
+                "organizer": {
+                    "@type": "Organization",
+                    "name": f"Comitato Festeggiamenti {comune}",
+                    "url": f"{site_url}/"
+                },
+                "offers": offer_obj,
+                "performer": {
+                    "@type": "PerformingGroup",
+                    "name": f"Comitato e Artisti Locali {comune}"
+                }
+            }
+        ]
+    }
+    json_ld = json.dumps(json_ld_obj, ensure_ascii=False, indent=2).replace('</', '<\\/')
 
     is_new = ev.get("Novità", "").strip().upper() in ["NEW", "SI", "SÌ"]
-    new_badge_header = """<div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-red-600 via-orange-500 to-amber-400 text-white text-xs font-black tracking-wider uppercase shadow-md border-2 border-white select-none animate-comic-bubble my-2"><i class="fa-solid fa-bolt text-yellow-200 text-xs animate-comic-sparkle"></i><span>NOVITÀ / NEW • Ultima sagra inserita</span></div>""" if is_new else ""
+    new_badge_header = (
+        '<span class="new-comic-badge"><i class="fa-solid fa-bolt"></i>'
+        '<span>NOVITÀ / NEW • Ultima sagra inserita</span></span>'
+        if is_new else ""
+    )
+
+    maps_query_str = f"{exact_loc}, {comune}, Provincia di Grosseto, Toscana" if exact_loc else f"{comune}, Provincia di Grosseto, Toscana"
 
     full_html = html_template.format(
         title=page_title,
         description=clean_desc,
         url=page_url,
-        name=name,
-        location=comune,
-        start_date=start_date,
-        end_date=end_date,
-        giorni=giorni if giorni else "Tutti i giorni dell'evento",
-        exact_location=exact_loc if exact_loc else comune,
-        rating=rating if rating else "Non disponibile",
-        rich_program=rich_program,
-        related_section=related_section_html,
+        name_esc=html_lib.escape(name),
+        location_esc=html_lib.escape(comune),
+        area_esc=html_lib.escape(area_label),
+        main_comune_esc=html_lib.escape(main_comune),
+        date_range_esc=html_lib.escape(date_range),
+        giorni_esc=html_lib.escape(giorni if giorni else "Tutti i giorni dell'evento"),
+        exact_location_esc=html_lib.escape(exact_loc if exact_loc else comune),
+        rating_esc=html_lib.escape(rating if rating else "Non disponibile"),
+        status_badge_html=status_badge_html,
         new_badge_header=new_badge_header,
+        lead_section_html=lead_section_html,
+        program_section_html=program_section_html,
+        maps_query=quote_plus(maps_query_str),
+        related_section=related_section_html,
         json_ld=json_ld
     )
 
     with open(os.path.join(out_dir, file_name), 'w', encoding='utf-8') as f_out:
         f_out.write(full_html)
 
-    sitemap_urls.append(f"""  <url>
+    if status in ('active', 'upcoming'):
+        sitemap_urls.append(f"""  <url>
     <loc>{page_url}</loc>
+    <lastmod>{today_iso}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>""")
@@ -343,6 +535,7 @@ for old_slug, target_slug in HISTORICAL_REDIRECTS.items():
 <html lang="it">
 <head>
     <meta charset="UTF-8">
+    <meta name="robots" content="noindex, follow">
     <meta http-equiv="refresh" content="0; url={site_url}/eventi/{target_slug}.html">
     <link rel="canonical" href="{site_url}/eventi/{target_slug}.html">
     <title>Reindirizzamento in corso...</title>
@@ -356,9 +549,9 @@ for old_slug, target_slug in HISTORICAL_REDIRECTS.items():
     with open(os.path.join(out_dir, f"{old_slug}.html"), 'w', encoding='utf-8') as f_redir:
         f_redir.write(redir_html)
 
-print(f"Generated {len(HISTORICAL_REDIRECTS)} historical 301/refresh redirect files.")
+print(f"Generated {len(HISTORICAL_REDIRECTS)} historical redirect files with noindex, follow.")
 
-# Scrive sitemap.xml
+# Scrive sitemap.xml (solo Homepage + eventi attivi/prossimi)
 sitemap_content = """<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 """ + "\n".join(sitemap_urls) + "\n</urlset>"
@@ -366,57 +559,17 @@ sitemap_content = """<?xml version="1.0" encoding="UTF-8"?>
 with open('sitemap.xml', 'w', encoding='utf-8') as f_sitemap:
     f_sitemap.write(sitemap_content)
 
-print(f"Generated {len(events)} SEO static pages with internal cross-links and updated sitemap.xml.")
+print(f"Generated {len(events)} SEO static pages and updated sitemap.xml with {len(sitemap_urls)} active/upcoming URLs.")
 
 # --- INJECT STATIC PRE-RENDERED CARDS & INTERNAL DIRECTORY INTO index.html ---
-# 1. Pre-render upcoming/current events directly inside #eventsContainer for immediate SSR/Googlebot visibility
-today_dt = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
-upcoming_for_ssr = []
-active_now_count = 0
-top_rating_val = -1.0
-top_rating_name = "-"
-comuni_counts = {}
-
-for ev in events:
-    start_str = ev.get("Data Inizio", "").strip()
-    end_str = ev.get("Data Fine", "").strip()
-    try:
-        start_dt = datetime.strptime(start_str, "%d/%m/%Y")
-        end_dt = datetime.strptime(end_str, "%d/%m/%Y")
-        if end_dt >= today_dt:
-            upcoming_for_ssr.append(ev)
-        if start_dt <= today_dt <= end_dt:
-            active_now_count += 1
-    except:
-        upcoming_for_ssr.append(ev)
-
-    # Top Rating calculation
-    r_str = ev.get("Valutazione", "")
-    r_match = re.search(r'\((\d+(?:\.\d+)?)\)', r_str) or re.search(r'(\d+(?:\.\d+)?)', r_str)
-    if r_match:
-        r_val = float(r_match.group(1))
-        if r_val > top_rating_val:
-            top_rating_val = r_val
-            top_rating_name = ev.get("Nome Evento", "-")
-
-    # Top Comune calculation
-    c_pure = ev.get("Comune / Frazione", "").split('(')[0].strip()
-    if c_pure:
-        comuni_counts[c_pure] = comuni_counts.get(c_pure, 0) + 1
-
-top_comune_name = max(comuni_counts, key=comuni_counts.get) if comuni_counts else "-"
-
-if not upcoming_for_ssr:
-    upcoming_for_ssr = events
-
 ssr_cards = []
 for ev in upcoming_for_ssr:
-    n = ev.get("Nome Evento", "")
-    c = ev.get("Comune / Frazione", "")
+    n = html_lib.escape(ev.get("Nome Evento", ""))
+    c = html_lib.escape(ev.get("Comune / Frazione", ""))
     d_start = ev.get("Data Inizio", "")
     d_end = ev.get("Data Fine", "")
-    desc = ev.get("Descrizione dell'Evento", "")
-    luogo = ev.get("Luogo Esatto", "") or c
+    desc_text = html_lib.escape(ev.get("Descrizione dell'Evento", ""))
+    luogo = html_lib.escape(ev.get("Luogo Esatto", "") or ev.get("Comune / Frazione", ""))
     s = ev.get("slug", "")
     is_new = ev.get("Novità", "").strip().upper() in ["NEW", "SI", "SÌ"]
     top_banner_ssr = '<div class="h-3.5 bg-gradient-to-r from-red-600 via-orange-500 to-amber-500 relative"></div>' if is_new else '<div class="h-3 relative bg-gradient-to-r from-maremma-600 to-olive-600"></div>'
@@ -427,7 +580,7 @@ for ev in upcoming_for_ssr:
                 <span class="absolute -bottom-1 left-3 w-1.5 h-1.5 bg-orange-600 rotate-45 transform pointer-events-none"></span>
             </span>
         </div>""" if is_new else ""
-    date_label = d_start if d_start == d_end else f"{d_start} - {d_end}"
+    date_label = html_lib.escape(d_start if d_start == d_end else f"{d_start} - {d_end}")
     border_class = "border-orange-300 ring-2 ring-orange-400/20 shadow-orange-500/10" if is_new else "border-slate-100"
     ssr_cards.append(f"""            <article class="bg-white rounded-2xl border {border_class} shadow-sm relative flex flex-col justify-between overflow-hidden">
                 {top_banner_ssr}
@@ -441,7 +594,7 @@ for ev in upcoming_for_ssr:
                         <h3 class="text-lg font-bold font-serif text-slate-800 mb-2">
                             <a href="eventi/{s}.html" class="hover:text-maremma-600 transition-colors">{n}</a>
                         </h3>
-                        <p class="text-xs text-slate-600 leading-relaxed line-clamp-3 mb-3">{desc}</p>
+                        <p class="text-xs text-slate-600 leading-relaxed line-clamp-3 mb-3">{desc_text}</p>
                     </div>
                     <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
                         <span class="text-slate-400 truncate max-w-[65%]">{luogo}</span>
@@ -452,16 +605,52 @@ for ev in upcoming_for_ssr:
 
 ssr_cards_html = "\n".join(ssr_cards)
 
-# 2. Build directory links sorted alphabetically by event name (with <details open> for full crawlability)
-sorted_events = sorted(events, key=lambda x: x.get('Nome Evento', '').lower())
-dir_links = []
-for ev in sorted_events:
-    n = ev.get('Nome Evento', '')
-    c = ev.get('Comune / Frazione', '').split('(')[0].strip()
-    s = ev.get('slug', '')
-    dir_links.append(f'<a href="eventi/{s}.html" class="p-2 rounded-xl bg-white border border-slate-200/70 hover:border-maremma-500 hover:text-maremma-700 transition-colors flex items-center justify-between gap-1 shadow-2xs truncate" title="{n} a {c}"><span class="truncate font-medium">{n}</span><span class="text-[10px] text-slate-400 shrink-0 font-normal">{c}</span></a>')
+# 2. Build directory links split into upcoming/active (open) and past 2026 archive (collapsed)
+upcoming_sorted = sorted(
+    [ev for ev in events if ev.get('_status') in ('active', 'upcoming')],
+    key=lambda x: x.get('Nome Evento', '').lower()
+)
+past_sorted = sorted(
+    [ev for ev in events if ev.get('_status') == 'past'],
+    key=lambda x: x.get('Nome Evento', '').lower()
+)
 
-dir_grid_html = "\n".join(dir_links)
+
+def build_dir_grid(ev_list):
+    links = []
+    for ev in ev_list:
+        n = html_lib.escape(ev.get('Nome Evento', ''))
+        c = html_lib.escape(ev.get('Comune / Frazione', '').split('(')[0].strip())
+        s = ev.get('slug', '')
+        links.append(
+            f'<a href="eventi/{s}.html" class="p-2 rounded-xl bg-white border border-slate-200/70 hover:border-maremma-500 hover:text-maremma-700 transition-colors flex items-center justify-between gap-1 shadow-2xs truncate" title="{n} a {c}">'
+            f'<span class="truncate font-medium">{n}</span>'
+            f'<span class="text-[10px] text-slate-400 shrink-0 font-normal">{c}</span></a>'
+        )
+    return "\n".join(links)
+
+
+upcoming_grid_html = build_dir_grid(upcoming_sorted)
+past_grid_html = build_dir_grid(past_sorted)
+
+past_archive_block = ""
+if past_sorted:
+    past_archive_block = f"""
+                <details class="group bg-slate-50/70 p-4 rounded-2xl border border-slate-200/60 cursor-pointer mt-3">
+                    <summary class="font-semibold text-slate-700 list-none flex justify-between items-center text-sm">
+                        <span class="flex items-center gap-2">
+                            <i class="fa-solid fa-clock-rotate-left text-slate-400"></i>
+                            <span>Archivio Edizioni 2026 Concluse ({len(past_sorted)})</span>
+                        </span>
+                        <i class="fa-solid fa-chevron-down text-slate-400 group-open:rotate-180 transition-transform"></i>
+                    </summary>
+                    <p class="mt-3 text-xs text-slate-500 leading-relaxed">
+                        Storico delle sagre e manifestazioni già svolte nel 2026, utile per consultare i programmi e le edizioni tradizionali sul territorio:
+                    </p>
+                    <div class="mt-4 pt-3 border-t border-slate-200/60 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 text-xs">
+{past_grid_html}
+                    </div>
+                </details>"""
 
 directory_block = f"""<!-- SEO_EVENT_DIRECTORY_START -->
             <div class="pt-6 border-t border-slate-100">
@@ -469,17 +658,17 @@ directory_block = f"""<!-- SEO_EVENT_DIRECTORY_START -->
                     <summary class="font-semibold text-slate-800 list-none flex justify-between items-center text-sm sm:text-base">
                         <span class="flex items-center gap-2">
                             <i class="fa-solid fa-book-open text-maremma-600"></i>
-                            <span>Tutte le {len(events)} Schede delle Sagre in Maremma (Indice A-Z)</span>
+                            <span>Prossime Sagre ed Eventi in Programma ({len(upcoming_sorted)})</span>
                         </span>
                         <i class="fa-solid fa-chevron-down text-slate-400 group-open:rotate-180 transition-transform"></i>
                     </summary>
                     <p class="mt-3 text-xs text-slate-500 leading-relaxed">
-                        Consulta le schede informative ufficiali con date, programma dettagliato, menu gastronomico e indicazioni stradali per ciascun evento:
+                        Consulta le schede informative ufficiali con date, programma dettagliato, menu gastronomico e indicazioni stradali per i prossimi eventi in Maremma:
                     </p>
                     <div class="mt-4 pt-3 border-t border-slate-200/60 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 text-xs">
-{dir_grid_html}
+{upcoming_grid_html}
                     </div>
-                </details>
+                </details>{past_archive_block}
             </div>
             <!-- SEO_EVENT_DIRECTORY_END -->"""
 
@@ -507,17 +696,24 @@ if os.path.exists('index.html'):
     )
     idx_norm = re.sub(
         r'(<h3 id="statTopRating"[^>]*>).*?(</h3>)',
-        lambda m: f"{m.group(1)}{top_rating_name}{m.group(2)}",
+        lambda m: f"{m.group(1)}{html_lib.escape(top_rating_name)}{m.group(2)}",
         idx_norm
     )
     idx_norm = re.sub(
         r'(<h3 id="statTopComune"[^>]*>).*?(</h3>)',
-        lambda m: f"{m.group(1)}{top_comune_name}{m.group(2)}",
+        lambda m: f"{m.group(1)}{html_lib.escape(top_comune_name)}{m.group(2)}",
         idx_norm
     )
     idx_norm = re.sub(
         r'(<span id="eventsCountBadge"[^>]*>).*?(</span>)',
         lambda m: f"{m.group(1)}{len(upcoming_for_ssr)}{m.group(2)}",
+        idx_norm
+    )
+
+    # Sync CSV cache-busting query string in index.html
+    idx_norm = re.sub(
+        r'sagre\.csv\?v=\d+',
+        f'sagre.csv?v={today_compact}',
         idx_norm
     )
 
@@ -530,7 +726,6 @@ if os.path.exists('index.html'):
     )
 
     if '<!-- SEO_EVENT_DIRECTORY_START -->' in idx_norm:
-        # Replace existing directory
         idx_norm = re.sub(
             r'<!-- SEO_EVENT_DIRECTORY_START -->.*?<!-- SEO_EVENT_DIRECTORY_END -->',
             directory_block,
