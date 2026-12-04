@@ -132,7 +132,7 @@ html_template = """<!DOCTYPE html>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{title}</title>
     <meta name="description" content="{description}">
-    <meta name="robots" content="index, follow">
+    <meta name="robots" content="{robots_meta}">
     <link rel="canonical" href="{url}">
     <link rel="icon" href="/favicon.ico" sizes="48x48">
     <link rel="icon" href="/icons/favicon-48x48.png" type="image/png" sizes="48x48">
@@ -484,9 +484,12 @@ for idx, ev in enumerate(events):
 
     maps_query_str = f"{exact_loc}, {comune}, Provincia di Grosseto, Toscana" if exact_loc else f"{comune}, Provincia di Grosseto, Toscana"
 
+    robots_meta = "index, follow" if status in ('active', 'upcoming') else "noindex, follow"
+
     full_html = html_template.format(
         title=page_title,
         description=clean_desc,
+        robots_meta=robots_meta,
         url=page_url,
         name_esc=html_lib.escape(name),
         location_esc=html_lib.escape(comune),
