@@ -565,8 +565,12 @@ with open('sitemap.xml', 'w', encoding='utf-8') as f_sitemap:
 print(f"Generated {len(events)} SEO static pages and updated sitemap.xml with {len(sitemap_urls)} active/upcoming URLs.")
 
 # --- INJECT STATIC PRE-RENDERED CARDS & INTERNAL DIRECTORY INTO index.html ---
+ssr_top_events = sorted(
+    upcoming_for_ssr,
+    key=lambda x: (0 if x.get('_status') == 'active' else 1, x.get('_start_dt') or datetime.max)
+)[:15]
 ssr_cards = []
-for ev in upcoming_for_ssr:
+for ev in ssr_top_events:
     n = html_lib.escape(ev.get("Nome Evento", ""))
     c = html_lib.escape(ev.get("Comune / Frazione", ""))
     d_start = ev.get("Data Inizio", "")
@@ -608,13 +612,9 @@ for ev in upcoming_for_ssr:
 
 ssr_cards_html = "\n".join(ssr_cards)
 
-# 2. Build directory links split into upcoming/active (open) and past 2026 archive (collapsed)
+# 2. Build directory links for upcoming/active events (collapsed by default; noindex past pages omitted)
 upcoming_sorted = sorted(
     [ev for ev in events if ev.get('_status') in ('active', 'upcoming')],
-    key=lambda x: x.get('Nome Evento', '').lower()
-)
-past_sorted = sorted(
-    [ev for ev in events if ev.get('_status') == 'past'],
     key=lambda x: x.get('Nome Evento', '').lower()
 )
 
@@ -634,30 +634,10 @@ def build_dir_grid(ev_list):
 
 
 upcoming_grid_html = build_dir_grid(upcoming_sorted)
-past_grid_html = build_dir_grid(past_sorted)
-
-past_archive_block = ""
-if past_sorted:
-    past_archive_block = f"""
-                <details class="group bg-slate-50/70 p-4 rounded-2xl border border-slate-200/60 cursor-pointer mt-3">
-                    <summary class="font-semibold text-slate-700 list-none flex justify-between items-center text-sm">
-                        <span class="flex items-center gap-2">
-                            <i class="fa-solid fa-clock-rotate-left text-slate-400"></i>
-                            <span>Archivio Edizioni 2026 Concluse ({len(past_sorted)})</span>
-                        </span>
-                        <i class="fa-solid fa-chevron-down text-slate-400 group-open:rotate-180 transition-transform"></i>
-                    </summary>
-                    <p class="mt-3 text-xs text-slate-500 leading-relaxed">
-                        Storico delle sagre e manifestazioni già svolte nel 2026, utile per consultare i programmi e le edizioni tradizionali sul territorio:
-                    </p>
-                    <div class="mt-4 pt-3 border-t border-slate-200/60 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 text-xs">
-{past_grid_html}
-                    </div>
-                </details>"""
 
 directory_block = f"""<!-- SEO_EVENT_DIRECTORY_START -->
             <div class="pt-6 border-t border-slate-100">
-                <details open class="group bg-slate-50 p-4 rounded-2xl border border-slate-200/60 cursor-pointer">
+                <details class="group bg-slate-50 p-4 rounded-2xl border border-slate-200/60 cursor-pointer">
                     <summary class="font-semibold text-slate-800 list-none flex justify-between items-center text-sm sm:text-base">
                         <span class="flex items-center gap-2">
                             <i class="fa-solid fa-book-open text-maremma-600"></i>
@@ -671,7 +651,7 @@ directory_block = f"""<!-- SEO_EVENT_DIRECTORY_START -->
                     <div class="mt-4 pt-3 border-t border-slate-200/60 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 text-xs">
 {upcoming_grid_html}
                     </div>
-                </details>{past_archive_block}
+                </details>
             </div>
             <!-- SEO_EVENT_DIRECTORY_END -->"""
 
