@@ -2654,6 +2654,7 @@
 
                         // --- ANONYMOUS FEEDBACK MODAL ---
         let FEEDBACK_ENDPOINT = "https://script.google.com/macros/s/AKfycbwTXtHbVDeXjRw0XjOBMb5m1uvqMKcTU55-2f6FAEK1TkO3RvoH-Qaavb0OXGh5nhgfBA/exec";
+        const N8N_FEEDBACK_WEBHOOK = "https://n8n.spiritoindomito.it/webhook/segnalazioni-sagre";
 
         function openFeedbackModal() {
             if (!activeModalEvent) return;
@@ -2695,19 +2696,30 @@
             };
 
             try {
+                const dispatches = [];
                 if (FEEDBACK_ENDPOINT && !FEEDBACK_ENDPOINT.includes('placeholder')) {
-                    const fetchPromise = fetch(FEEDBACK_ENDPOINT, {
+                    dispatches.push(fetch(FEEDBACK_ENDPOINT, {
                         method: 'POST',
                         mode: 'no-cors',
                         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                         body: JSON.stringify(payload),
                         keepalive: true
-                    });
-                    
-                    // Timeout di 900ms: Apps Script riceve il payload all'istante, ma il redirect 302 di Google
+                    }).catch(() => {}));
+                }
+                if (N8N_FEEDBACK_WEBHOOK) {
+                    dispatches.push(fetch(N8N_FEEDBACK_WEBHOOK, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify(payload),
+                        keepalive: true
+                    }).catch(() => {}));
+                }
+                if (dispatches.length > 0) {
+                    // Timeout di 900ms: Apps Script e n8n ricevono il payload all'istante, ma il redirect 302 di Google
                     // in no-cors puo far rimanere la promise in sospeso per oltre 10 secondi nel browser.
                     await Promise.race([
-                        fetchPromise,
+                        Promise.allSettled(dispatches),
                         new Promise(resolve => setTimeout(resolve, 900))
                     ]);
                 }
@@ -2814,9 +2826,11 @@
 
             try {
 
+                const dispatches = [];
+
                 if (FEEDBACK_ENDPOINT && !FEEDBACK_ENDPOINT.includes('placeholder')) {
 
-                    const fetchPromise = fetch(FEEDBACK_ENDPOINT, {
+                    dispatches.push(fetch(FEEDBACK_ENDPOINT, {
 
                         method: 'POST',
 
@@ -2828,13 +2842,33 @@
 
                         keepalive: true
 
-                    });
+                    }).catch(() => {}));
 
-                    
+                }
+
+                if (N8N_FEEDBACK_WEBHOOK) {
+
+                    dispatches.push(fetch(N8N_FEEDBACK_WEBHOOK, {
+
+                        method: 'POST',
+
+                        mode: 'no-cors',
+
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+
+                        body: JSON.stringify(payload),
+
+                        keepalive: true
+
+                    }).catch(() => {}));
+
+                }
+
+                if (dispatches.length > 0) {
 
                     await Promise.race([
 
-                        fetchPromise,
+                        Promise.allSettled(dispatches),
 
                         new Promise(resolve => setTimeout(resolve, 900))
 
