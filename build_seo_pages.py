@@ -26,7 +26,7 @@ def get_maremma_area(comune_text):
     c_low = (comune_text or "").lower()
     if any(k in c_low for k in ["orbetello", "argentario", "capalbio", "castiglione della pescaia", "follonica", "scarlino", "magliano", "giglio"]):
         return "Costa d'Argento & Litorale Maremmano"
-    if any(k in c_low for k in ["arcidosso", "castel del piano", "santa fiora", "seggiano", "castell'azzara", "cinigiano", "roccalbegna", "semproniano"]):
+    if any(k in c_low for k in ["arcidosso", "castel del piano", "santa fiora", "seggiano", "castell'azzara", "cinigiano", "roccalbegna", "semproniano", "abbadia san salvatore"]):
         return "Monte Amiata"
     if any(k in c_low for k in ["pitigliano", "sorano", "manciano"]):
         return "Area del Tufo & Colline dell'Albegna"
