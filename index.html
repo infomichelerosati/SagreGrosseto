@@ -96,18 +96,16 @@
     <meta name="twitter:image" content="https://sagre.spiritoindomito.it/icons/icon-512x512.png">
     <!-- Tailwind CSS (Static Production Build) -->
     <link rel="stylesheet" href="/styles.css">
-    <!-- Google Fonts: Playfair Display & Plus Jakarta Sans -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,400&display=swap" rel="stylesheet">
-    <!-- Font Awesome Icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-    <!-- PapaParse for robust CSV parsing -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
-    <!-- Flatpickr for Date Picker -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-    <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/it.js"></script>
+    <!-- Local Fonts: Playfair Display & Plus Jakarta Sans -->
+    <link rel="stylesheet" href="/vendor/fonts/fonts.css">
+    <!-- Font Awesome Icons (Local) -->
+    <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
+    <!-- PapaParse for robust CSV parsing (Local) -->
+    <script src="/vendor/papaparse/papaparse.min.js"></script>
+    <!-- Flatpickr for Date Picker (Local) -->
+    <link rel="stylesheet" href="/vendor/flatpickr/flatpickr.min.css">
+    <script src="/vendor/flatpickr/flatpickr.min.js"></script>
+    <script src="/vendor/flatpickr/it.js"></script>
 
     <style>
         .custom-scrollbar::-webkit-scrollbar {
@@ -187,11 +185,6 @@
     </style>
 </head>
 <body class="bg-maremma-50 text-slate-800 font-sans min-h-screen selection:bg-maremma-200 overflow-x-hidden">
-    <!-- Contatore Visite (Desktop: fixed corner, Mobile: in header) -->
-    <div class="hidden sm:block fixed top-2 right-2 opacity-80 hover:opacity-100 transition-opacity z-50 text-xs" title="Visualizzazioni della pagina">
-        <img src="https://hits.sh/sagre.spiritoindomito.it.svg?color=d96b27" alt="visite" loading="lazy" decoding="async" class="h-4 sm:h-5 rounded shadow-sm">
-    </div>
-
     <!-- Powered By Box (Desktop: fixed corner, Mobile: in header) -->
     <div class="hidden sm:block fixed top-2 left-2 z-50 bg-transparent border-transparent pointer-events-none select-none">
         <div class="powered-by-text">Powered By Michele Rosati</div>
@@ -202,7 +195,7 @@
         <!-- Mobile Top Brand Bar (Doesn't overlap content on scroll) -->
         <div class="sm:hidden max-w-7xl mx-auto px-4 mb-4 flex items-center justify-between text-[11px] relative z-20 opacity-90 border-b border-white/10 pb-2">
             <div class="powered-by-text text-[9px]">Powered By Michele Rosati</div>
-            <img src="https://hits.sh/sagre.spiritoindomito.it.svg?color=d96b27" alt="visite" loading="lazy" decoding="async" class="h-3.5 rounded shadow-xs">
+            <a href="/privacy.html" class="text-[10px] text-maremma-200 underline">Privacy &amp; Note Legali</a>
         </div>
         <div class="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-maremma-700/30 via-transparent to-transparent"></div>
         
@@ -959,6 +952,7 @@
         <p>&copy; 2026 Sagre Grosseto &amp; Maremma. Calendario gratuito delle feste, sagre ed eventi tradizionali della provincia di Grosseto.</p>
         <p class="text-xs text-slate-500">🔒 Privacy 100%: Nessun tracciamento, nessun dato personale raccolto, nessun cookie di profilazione.</p>
         <p class="text-xs text-slate-400 pt-1">
+            <a href="/privacy.html" class="underline hover:text-white transition-colors font-medium">Privacy &amp; Note Legali</a> •
             <a href="https://t.me/SagreGrossetoMaremma" target="_blank" rel="noopener" class="underline hover:text-white transition-colors">Canale Telegram</a> •
             <a href="https://sagre.spiritoindomito.it/sitemap.xml" class="underline hover:text-white transition-colors">Sitemap</a> •
             <a href="https://spiritoindomito.it/" target="_blank" rel="noopener" class="underline hover:text-white transition-colors">Spirito Indomito</a>
@@ -1237,7 +1231,7 @@
                 <div>
                     <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Dettagli della segnalazione</label>
                     <textarea id="feedbackDetails" required rows="3" placeholder="Es: Domenica lo stand apre alle 12:00 e non alle 12:30, oppure il concerto è spostato..." class="w-full text-xs text-slate-700 bg-white border border-slate-200 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-maremma-500"></textarea>
-                    <p class="text-[10px] text-slate-400 mt-1">Nessun dato personale o cookie memorizzato.</p>
+                    <p class="text-[10px] text-slate-400 mt-1">Modulo anonimo: non inserire dati personali. Inviando accetti la <a href="/privacy.html" target="_blank" class="underline text-maremma-700 hover:text-maremma-900">Privacy Policy</a>.</p>
                 </div>
 
                 <div class="pt-2 flex items-center gap-2">
@@ -1292,7 +1286,7 @@
                 <div>
                     <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Note, Piatti Tipici o Link Pagina <span class="text-slate-400 font-normal">(facoltativo)</span></label>
                     <textarea id="suggestEventDetails" rows="2" placeholder="Es: Specialità tortelli maremmani, link a pagina Facebook della Pro Loco..." class="w-full text-xs text-slate-700 bg-white border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
-                    <p class="text-[10px] text-slate-400 mt-0.5">La sagra verrà verificata e pubblicata nella guida.</p>
+                    <p class="text-[10px] text-slate-400 mt-0.5">Modulo anonimo: non inserire dati personali. Inviando accetti la <a href="/privacy.html" target="_blank" class="underline text-maremma-700 hover:text-maremma-900">Privacy Policy</a>.</p>
                 </div>
 
                 <div class="pt-2 flex items-center gap-2">
@@ -1442,7 +1436,7 @@
         }
 
         function loadCSVData() {
-            Papa.parse("sagre.csv?v=20261215", {
+            Papa.parse("sagre.csv?v=20261218", {
                 download: true,
                 header: true,
                 skipEmptyLines: true,

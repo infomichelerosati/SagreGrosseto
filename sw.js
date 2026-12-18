@@ -1,6 +1,6 @@
 // Service Worker per Sagre Grosseto e Maremma
 // Strategia "Auto-Updating": Network-First per dati e HTML, per evitare cache bloccate
-const CACHE_VERSION = 'sagre-v1.3.38-20261215';
+const CACHE_VERSION = 'sagre-v1.4.0-20261218';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const DATA_CACHE = `${CACHE_VERSION}-data`;
 
@@ -8,8 +8,11 @@ const DATA_CACHE = `${CACHE_VERSION}-data`;
 const PRECACHE_ASSETS = [
     '/',
     '/index.html',
+    '/privacy.html',
     '/styles.css',
     '/eventi-style.css',
+    '/vendor/fonts/fonts.css',
+    '/vendor/fontawesome/css/all.min.css',
     '/manifest.json',
     '/favicon.ico',
     '/Logo.png',
