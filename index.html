@@ -427,7 +427,7 @@
         <!-- Events Grid -->
         <div id="eventsHeader" class="flex justify-between items-center mb-6 scroll-mt-6">
             <h2 class="text-2xl font-bold font-serif text-slate-800 flex items-center gap-2">
-                <i class="fa-solid fa-utensils text-maremma-600"></i> Eventi in programma
+                <i class="fa-solid fa-utensils text-maremma-600"></i> <span id="eventsHeaderTitle">Eventi in programma</span>
                 <span id="eventsCountBadge" class="ml-2 text-xs font-sans px-2.5 py-1 bg-maremma-100 text-maremma-700 rounded-full font-semibold">81</span>
             </h2>
             
@@ -1675,6 +1675,40 @@
             if (giorni.includes("venerdì, sabato e domenica") || giorni.includes("da venerdì a domenica")) {
                 return isFriSatSun;
             }
+
+            // If Giorni Effettivi lists specific dates (without a "dal ... al ..." range), match only those dates
+            const hasRange = /\bdal\s+\d{1,2}/.test(giorni);
+            if (!hasRange) {
+                const monthsMap = {
+                    gennaio: 1, febbraio: 2, marzo: 3, aprile: 4, maggio: 5, giugno: 6,
+                    luglio: 7, agosto: 8, settembre: 9, ottobre: 10, novembre: 11, dicembre: 12
+                };
+                const explicitDates = [];
+                const monthPattern = /(gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)/g;
+                let m;
+                const monthPositions = [];
+                while ((m = monthPattern.exec(giorni)) !== null) {
+                    monthPositions.push({ month: monthsMap[m[1]], idx: m.index });
+                }
+                if (monthPositions.length > 0) {
+                    // Clean out time expressions like "15:00" or "ore 17" before extracting day numbers
+                    const cleaned = giorni.replace(/\b\d{1,2}:\d{2}\b/g, ' ').replace(/\bore\s+\d{1,2}\b/g, ' ');
+                    const dayPattern = /\b(\d{1,2})\b/g;
+                    let dm;
+                    while ((dm = dayPattern.exec(cleaned)) !== null) {
+                        const dayNum = parseInt(dm[1], 10);
+                        if (dayNum >= 1 && dayNum <= 31) {
+                            const nextMonth = monthPositions.find(mp => mp.idx > dm.index) || monthPositions[monthPositions.length - 1];
+                            explicitDates.push({ day: dayNum, month: nextMonth.month });
+                        }
+                    }
+                    if (explicitDates.length > 0) {
+                        const tDay = today.getDate();
+                        const tMonth = today.getMonth() + 1;
+                        return explicitDates.some(ed => ed.day === tDay && ed.month === tMonth);
+                    }
+                }
+            }
             return true;
         }
 
@@ -2043,21 +2077,22 @@
             if (hasKeyword(content, ['mercatino', 'mercatini', 'mercato', 'mercati', 'antiquariato', 'artigianato', 'vintage', 'collezionista'])) {
                 return { label: 'Mercatini & Artigianato', bg: 'bg-teal-50 border-teal-200 text-teal-700', icon: 'fa-store', type: 'cultura' };
             }
+
+            if (hasKeyword(content, ['tortello', 'tortelli', 'maccherone', 'maccheroni', 'patata', 'patate', 'acquacotta', 'polenta', 'fungo', 'funghi', 'porcino', 'porcini', 'castagna', 'castagne', 'marrone', 'marroni', 'lumaca', 'lumache'])) {
+                return { label: 'Sagra di Terra', bg: 'bg-amber-50 border-amber-200 text-amber-700', icon: 'fa-wheat-awn', type: 'vegetale' };
+            }
+            if (hasKeyword(content, ['polpo', 'pesce', 'pescatore', 'calamaro', 'calamari', 'marinara', 'orata', 'baccalà', 'baccala', 'moscardino', 'moscardini', 'polpetto'])) {
+                return { label: 'Specialità di Mare', bg: 'bg-sky-50 border-sky-200 text-sky-700', icon: 'fa-fish-fins', type: 'pesce' };
+            }
+            if (hasKeyword(content, ['cinghiale', 'vacca', 'pollo', 'carne', 'brace', 'pecora', 'maiale', 'agnello', 'salsiccia', 'salsicce', 'granocchia'])) {
+                return { label: 'Sagra di Carne', bg: 'bg-rose-50 border-rose-200 text-rose-700', icon: 'fa-drumstick-bite', type: 'carne' };
+            }
+
             if (hasKeyword(content, ['musica', 'concerto', 'concerti', 'teatro', 'festival', 'ecofestival', 'coro'])) {
                 return { label: 'Musica & Spettacolo', bg: 'bg-fuchsia-50 border-fuchsia-200 text-fuchsia-700', icon: 'fa-music', type: 'cultura' };
             }
             if (hasKeyword(content, ['vino', 'cantina', 'cantine', 'degustazione', 'degustazioni', 'calici', 'enologia', 'olio', 'novello', 'novo'])) {
                 return { label: 'Enologia & Degustazioni', bg: 'bg-red-50 border-red-200 text-red-700', icon: 'fa-wine-glass', type: 'cultura' };
-            }
-
-            if (hasKeyword(content, ['tortello', 'tortelli', 'maccherone', 'maccheroni', 'patata', 'patate', 'acquacotta', 'polenta', 'fungo', 'funghi', 'porcino', 'porcini', 'castagna', 'castagne', 'marrone', 'marroni', 'lumaca', 'lumache'])) {
-                return { label: 'Sagra di Terra', bg: 'bg-amber-50 border-amber-200 text-amber-700', icon: 'fa-wheat-awn', type: 'vegetale' };
-            }
-            if (hasKeyword(content, ['polpo', 'pesce', 'pescatore', 'calamaro', 'calamari', 'marinara', 'orata', 'baccalà', 'baccala', 'moscardino', 'polpetto'])) {
-                return { label: 'Specialità di Mare', bg: 'bg-sky-50 border-sky-200 text-sky-700', icon: 'fa-fish-fins', type: 'pesce' };
-            }
-            if (hasKeyword(content, ['cinghiale', 'vacca', 'pollo', 'carne', 'brace', 'pecora', 'maiale', 'agnello', 'salsiccia', 'salsicce', 'granocchia'])) {
-                return { label: 'Sagra di Carne', bg: 'bg-rose-50 border-rose-200 text-rose-700', icon: 'fa-drumstick-bite', type: 'carne' };
             }
 
             if (hasKeyword(content, ['sagra', 'fritti', 'gastronomica', 'gastronomico'])) {
@@ -2076,6 +2111,14 @@
             const sortVal = document.getElementById('sortSelect').value;
             const comuneFilterVal = document.getElementById('comuneFilter').value;
             const monthFilterVal = document.getElementById('monthFilter').value;
+
+            const headerTitleEl = document.getElementById('eventsHeaderTitle');
+            if (headerTitleEl) {
+                if (showConcluded) headerTitleEl.textContent = 'Eventi conclusi (Passate)';
+                else if (showTodayOnly) headerTitleEl.textContent = 'Eventi aperti oggi';
+                else if (showWeekendOnly) headerTitleEl.textContent = 'Eventi del weekend';
+                else headerTitleEl.textContent = 'Eventi in programma';
+            }
 
             // Clear current view
             container.innerHTML = '';
@@ -2333,7 +2376,7 @@
                         <div class="text-slate-500">
                             <i class="fa-regular fa-calendar text-maremma-600 mr-1"></i>
                             <span class="font-semibold text-slate-700">${startDateFormatted.split(' ')[0]} ${startDateFormatted.split(' ')[1]}</span>
-                            ${ev["Data Inizio"] !== ev["Data Fine"] ? `<span class="mx-1 text-slate-300">al</span><span class="font-semibold text-slate-700">${endDateFormatted.split(' ')[0]} ${endDateFormatted.split(' ')[1]}</span>` : ''}
+                            ${ev["Data Inizio"] !== ev["Data Fine"] ? `<span class="mx-1 text-slate-500">al</span><span class="font-semibold text-slate-700">${endDateFormatted.split(' ')[0]} ${endDateFormatted.split(' ')[1]}</span>` : ''}
                         </div>
                         <div class="flex items-center font-bold text-amber-500 bg-amber-50 px-2 py-1 rounded-lg">
                             <span class="mr-1">★</span> ${extractRatingNumber(rating).toFixed(1)}
